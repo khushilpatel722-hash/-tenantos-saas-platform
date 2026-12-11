@@ -1,2 +1,132 @@
-# -tenantos-saas-platform
-Multi-tenant B2B SaaS platform (MERN) with database-per-tenant isolation. Each organization gets its own subdomain, its own MongoDB database and tenant-bound JWT authentication. Built with React, Vite, Express, MongoDB and Mongoose.
+# TenantOS — Multi-Tenant SaaS (Weeks 1–2)
+
+A React + Express + MongoDB implementation focused on tenant resolution, tenant-specific branding,
+tenant database connections, JWT authentication, and cross-tenant isolation.
+
+## Architecture
+
+- **Master database (`tenantos_master`)**: tenant registry, subdomains, database names, branding and status.
+- **Tenant databases**: each tenant gets a separate MongoDB database in the same MongoDB deployment.
+- **Backend**: Express, Mongoose, JWT, bcrypt, Zod validation, Helmet and rate limiting.
+- **Frontend**: React + Vite, React Router, Axios and a tenant branding context.
+
+The master registry stores a database name, not a user-supplied connection string. All tenant database
+connections use the server-side `MONGODB_URI`. This is safer than allowing registration data to specify
+arbitrary MongoDB connection strings.
+
+## Requirements
+
+- Node.js 20+
+- MongoDB 6+ (local or managed)
+- npm
+
+## Setup
+
+### 1. Configure backend
+
+```bash
+cd backend
+cp .env.example .env
+```
+
+Set `MONGODB_URI`, `JWT_SECRET`, and `FRONTEND_ORIGIN`. Use a long random JWT secret.
+Never commit `.env`.
+
+```bash
+npm install
+npm run dev
+```
+
+The API starts at `http://localhost:5000`. Health check: `GET /health`.
+
+### 2. Configure frontend
+
+In another terminal:
+
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Open `http://tenant-a.localhost:5173`. Modern browsers generally resolve `*.localhost` to loopback.
+If your browser or network does not, add a hosts-file entry for `tenant-a.localhost` pointing to
+`127.0.0.1`, or use a local wildcard DNS tool.
+
+### 3. Register the first tenant
+
+Open `http://tenant-a.localhost:5173/register` and create a company. The registration API creates
+a master tenant record, provisions its database, and creates the first company admin.
+
+Then log in at `http://tenant-a.localhost:5173/login`.
+
+### 4. Create another tenant
+
+Open `http://tenant-b.localhost:5173/register` and register a second company. Each tenant has a
+separate database and separate branding.
+
+## API overview
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Server health |
+| POST | `/api/public/register` | Register/provision a tenant |
+| GET | `/api/public/branding` | Public tenant branding |
+| POST | `/api/auth/login` | Tenant-scoped login |
+| GET | `/api/auth/me` | Current authenticated user |
+| GET | `/api/employees` | List employees in current tenant |
+| POST | `/api/employees` | Create employee in current tenant |
+
+All tenant APIs require a valid tenant subdomain and JWT. The JWT tenant ID and subdomain must match
+the tenant resolved from the request host.
+
+## Tenant isolation model
+
+1. `resolveTenant` derives the tenant key from the HTTP Host header.
+2. It looks up the matching active tenant in the master database.
+3. The backend opens/reuses a Mongoose connection to the registered database name.
+4. Login creates a JWT containing the tenant ID and subdomain.
+5. `requireAuth` checks that token tenant claims match the tenant resolved for this request.
+6. Tenant models are compiled on the resolved tenant connection, not the master connection.
+
+Do not add a request header such as `X-Tenant-ID` as an authorization source. A frontend-supplied
+tenant ID is not trusted.
+
+## Security notes / production hardening
+
+- Configure HTTPS and a strict `FRONTEND_ORIGIN` in production.
+- Use a managed MongoDB deployment with network restrictions and least-privilege credentials.
+- Add email verification, password reset, refresh-token rotation, audit logging and account lockout
+  before production use.
+- Add tenant provisioning quotas and cleanup/rollback for failed provisioning.
+- For production subdomains, configure wildcard DNS and TLS certificates.
+- This starter uses a single MongoDB URI and per-tenant database names. For separate MongoDB clusters,
+  implement a vetted secret-manager-backed connection resolver; do not store plaintext credentials
+  in ordinary tenant documents.
+- The demo registration flow is suitable for local development. Add CAPTCHA/email verification and
+  an invitation/approval policy before exposing it publicly.
+
+## Testing
+
+```bash
+cd backend
+npm test
+```
+
+The isolation test uses an in-memory fake tenant context to verify the authorization guard rejects
+a JWT whose tenant claims do not match the resolved tenant. For a full integration test, configure
+a disposable MongoDB test instance and exercise two actual tenant databases.
+
+## GitHub
+
+```bash
+git init
+git add .
+git commit -m "Build TenantOS tenant resolution and isolation foundation"
+git branch -M main
+git remote add origin YOUR_REPOSITORY_URL
+git push -u origin main
+```
+
+Commit `.env.example`, never `.env`.
