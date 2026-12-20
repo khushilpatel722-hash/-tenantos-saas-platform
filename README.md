@@ -130,3 +130,60 @@ git push -u origin main
 ```
 
 Commit `.env.example`, never `.env`.
+# TenantOS: Week 2 Overview
+
+## Goal
+Make sure one tenant can never read another tenant's data, and let each tenant
+have its own branding using the same React codebase.
+
+## What was added
+
+### 1. Data segregation and connection pooling
+- One cached Mongoose connection per tenant (`tenant_<slug>` database)
+- Pool size limit, least-recently-used eviction and idle cleanup
+- Isolation guards check each connection is bound to the right database
+- Tenant JWTs are tied to their tenant: a Tenant A token on Tenant B's host
+  returns `403 TENANT_MISMATCH` before any database query
+- Pool metrics (opened, reused, evicted, closed idle) shown at `/api/health`
+
+### 2. Dynamic theming
+- Each tenant stores its primary colour, logo and tagline in its own database
+- Public `GET /api/branding` and Admin-only `PUT /api/settings/branding`
+- React `BrandingProvider` fetches the brand and sets CSS variables,
+  favicon and page title
+- Colours must be readable against white (contrast of at least 4.5:1)
+- Settings page with a live preview
+- Same build, different look:
+  `technova.localhost` (blue), `blueorbit.localhost` (purple),
+  `pixelcraft.localhost` (pink)
+
+### 3. Mid-project security audit
+- `npm run audit` logs in as Tenant A and tries to attack Tenant B:
+  wrong host, forged and tampered tokens, header and host tricks,
+  parameter injection, IDOR, NoSQL injection, replay after logout,
+  60 concurrent mixed requests
+- Same checks exist as Jest integration tests
+
+### 4. Sample tenant data
+- Projects API and page, stored separately in each tenant's database
+
+## Tech
+React, Vite, styled-components, Node, Express, MongoDB, Mongoose, JWT, bcrypt, Jest
+
+## Run it
+npm run install:all
+npm run seed:reset
+npm run dev
+npm run audit --prefix server
+
+Open technova.localhost:5173 and blueorbit.localhost:5173.
+Admin login: admin@technova.test / TechNova@2026
+
+## Docs
+- docs/data-segregation.md
+- docs/theming.md
+- docs/security-audit.md
+
+## Test status
+- Unit tests: 121 passed
+- Integration tests and live audit: *(add your result here after running them)*
