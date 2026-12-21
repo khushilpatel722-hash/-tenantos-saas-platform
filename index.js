@@ -1,24 +1,31 @@
 /**
- * routes/index.js - mounts every route group under /api
+ * models/tenant/index.js
+ * -------------------------------------------------------------
+ * getTenantModels(connection) returns the models bound to ONE
+ * tenant's database connection.
  *
- *  /api/health      public
- *  /api/tenants     register (public) + current (tenant)
- *  /api/branding    tenant (public brand data for the theme)            [Week 2]
- *  /api/auth        tenant + JWT
- *  /api/dashboard   tenant + JWT
- *  /api/settings    tenant + JWT (+ Admin for updates, incl. /branding)
- *  /api/projects    tenant + JWT (tenant-scoped data)                   [Week 2]
+ * connection.models acts as a cache: the model is compiled only the
+ * first time for that connection and reused afterwards.
+ *
+ * SECURITY NOTE: tenant models are NEVER registered on the default
+ * mongoose connection (the master database). The only way to get a
+ * `User` or `Project` model is through a specific tenant connection,
+ * which is what makes cross-tenant reads structurally impossible.
  */
-const express = require('express');
+const userSchema = require('./userSchema');
+const tenantSettingsSchema = require('./tenantSettingsSchema');
+const projectSchema = require('./projectSchema');
+const roleSchema = require('./roleSchema');
 
-const router = express.Router();
+function getTenantModels(connection) {
+  if (!connection) throw new Error('getTenantModels() requires a tenant connection');
+  return {
+    User: connection.models.User || connection.model('User', userSchema),
+    TenantSettings:
+      connection.models.TenantSettings || connection.model('TenantSettings', tenantSettingsSchema),
+    Project: connection.models.Project || connection.model('Project', projectSchema),
+    Role: connection.models.Role || connection.model('Role', roleSchema),
+  };
+}
 
-router.use('/health', require('./healthRoutes'));
-router.use('/tenants', require('./tenantRoutes'));
-router.use('/branding', require('./brandingRoutes'));
-router.use('/auth', require('./authRoutes'));
-router.use('/dashboard', require('./dashboardRoutes'));
-router.use('/settings', require('./settingsRoutes'));
-router.use('/projects', require('./projectRoutes'));
-
-module.exports = router;
+module.exports = { getTenantModels };

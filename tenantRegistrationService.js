@@ -74,7 +74,7 @@ async function registerOrganization({ companyName, companySlug, adminName, admin
   try {
     // ---- Step 5: open the tenant's own database ----
     const connection = await getTenantConnection(databaseName);
-    const { User, TenantSettings, Project } = getTenantModels(connection);
+    const { User, TenantSettings, Project, Role } = getTenantModels(connection);
 
     // Never reuse a database that already has users (e.g. left over manually).
     const existingUsers = await User.estimatedDocumentCount();
@@ -91,6 +91,7 @@ async function registerOrganization({ companyName, companySlug, adminName, admin
     await User.init(); // ensures the unique email index exists before inserting
     await TenantSettings.init();
     await Project.init();
+    await Role.init();
 
     const admin = await User.create({
       name: adminName,

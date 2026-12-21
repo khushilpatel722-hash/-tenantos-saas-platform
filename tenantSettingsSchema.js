@@ -9,6 +9,13 @@
  */
 const mongoose = require('mongoose');
 const { DEFAULT_PRIMARY_COLOR } = require('../../utils/constants');
+const { FEATURE_KEYS, FEATURE_FLAGS } = require('../../utils/featureFlags');
+
+// Week 3: one Boolean per feature flag, defaulting to the catalog default.
+const featureFlagFields = FEATURE_KEYS.reduce((acc, key) => {
+  acc[key] = { type: Boolean, default: FEATURE_FLAGS[key].default };
+  return acc;
+}, {});
 
 const tenantSettingsSchema = new mongoose.Schema(
   {
@@ -22,6 +29,7 @@ const tenantSettingsSchema = new mongoose.Schema(
       enum: ['DD/MM/YYYY', 'MM/DD/YYYY', 'YYYY-MM-DD'],
       default: 'DD/MM/YYYY',
     },
+    featureFlags: featureFlagFields,
     branding: {
       primaryColor: {
         type: String,
