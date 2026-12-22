@@ -1,6 +1,7 @@
 const express = require('express');
 const tenantResolution = require('../middleware/tenantResolution');
-const { authenticate, authorize } = require('../middleware/authMiddleware');
+const { authenticate } = require('../middleware/authMiddleware');
+const { requirePermission, requireFeature } = require('../middleware/permissionMiddleware');
 const validate = require('../middleware/validate');
 const { validateSettingsUpdate } = require('../validators/settingsValidators');
 const { validateBranding } = require('../validators/brandingValidators');
@@ -11,8 +12,8 @@ const router = express.Router();
 
 router.use(tenantResolution, authenticate); // protected
 
-router.get('/', getSettings);
-router.put('/', authorize('Admin'), validate(validateSettingsUpdate), updateSettings);
-router.put('/branding', authorize('Admin'), validate(validateBranding), updateBranding); // Week 2
+router.get('/', requirePermission('settings:view'), getSettings);
+router.put('/', requirePermission('settings:update'), validate(validateSettingsUpdate), updateSettings);
+router.put('/branding', requirePermission('branding:update'), requireFeature('customBranding'), validate(validateBranding), updateBranding);
 
 module.exports = router;
