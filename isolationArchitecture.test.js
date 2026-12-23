@@ -66,3 +66,35 @@ test('the connection manager enforces a per-tenant pool and verifies the bound d
   expect(src).toMatch(/maxPoolSize/);
   expect(src).toMatch(/databaseName !== dbName/);
 });
+
+// ---- Week 3: RBAC architecture ----
+test('WEEK 3: every protected route file uses permission middleware, none use the old role-name check', () => {
+  for (const file of ['projectRoutes.js', 'settingsRoutes.js', 'dashboardRoutes.js', 'usersRoutes.js', 'rolesRoutes.js', 'featuresRoutes.js']) {
+    const src = read('routes', file);
+    expect(src).toMatch(/requirePermission|requireAnyPermission|router\.get\('\/', getFeatures\)/);
+    expect(src).not.toMatch(/authorize\(/);
+  }
+});
+
+test('WEEK 3: users, roles and features routes resolve the tenant and authenticate first', () => {
+  for (const file of ['usersRoutes.js', 'rolesRoutes.js', 'featuresRoutes.js']) {
+    expect(read('routes', file)).toMatch(/router\.use\(tenantResolution, authenticate\)/);
+  }
+});
+
+test('WEEK 3: management controllers read the role from req.tenantModels, never from the request body', () => {
+  for (const file of ['usersController.js', 'rolesController.js', 'featuresController.js']) {
+    const src = read('controllers', file);
+    expect(src).toMatch(/req\.tenantModels/);
+    expect(src).not.toMatch(/req\.body/);
+  }
+});
+
+test('WEEK 3: public registration still cannot choose a role', () => {
+  const { validateRegistration } = require('../../validators/tenantValidators');
+  const { value } = validateRegistration({
+    companyName: 'Acme', companySlug: 'acme', adminName: 'A B', adminEmail: 'a@acme.test',
+    password: 'Str0ng@Pass1', confirmPassword: 'Str0ng@Pass1', role: 'SuperAdmin', permissions: ['*'],
+  });
+  expect(JSON.stringify(value)).not.toMatch(/role|permissions|SuperAdmin/i);
+});
