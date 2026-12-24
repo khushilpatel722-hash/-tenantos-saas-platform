@@ -29,6 +29,8 @@ const {
 } = require('../services/tenantConnectionManager');
 const { hashPassword } = require('../services/passwordService');
 const { validateBranding } = require('../validators/brandingValidators');
+const { createInviteToken } = require('../services/inviteService');
+const crypto = require('crypto');
 
 const DEMO_TENANTS = [
   {
@@ -131,6 +133,71 @@ async function seedWeek2Extras(slug) {
   logger.info(`Week 2 extras ready for ${slug} (brand ${value.primaryColor}, ${PROJECTS[slug].length} projects)`);
 }
 
+/**
+ * Week 3: one CUSTOM role and one member of that role per tenant, plus one pending invitation
+ * for technova, so the Team and Roles pages have something to show.
+ */
+const WEEK3 = {
+  technova: {
+    role: { name: 'Support Agent', description: 'Helps customers: can see projects and the team, nothing else.', permissions: ['dashboard:view', 'projects:view', 'users:view'] },
+    member: { name: 'Sana Khan', email: 'sana.support@technova.test', password: 'Support@2026' },
+    invite: { name: 'Ivy Invitee', email: 'ivy.invitee@technova.test', role: 'Viewer' },
+  },
+  blueorbit: {
+    role: { name: 'Project Lead', description: 'Owns projects end to end.', permissions: ['dashboard:view', 'projects:view', 'projects:create', 'projects:delete'] },
+    member: { name: 'Leo Fernandes', email: 'leo.lead@blueorbit.test', password: 'Lead@2026' },
+  },
+  pixelcraft: {
+    role: { name: 'Designer', description: 'Can view projects and change branding.', permissions: ['dashboard:view', 'projects:view', 'branding:update', 'settings:view'] },
+    member: { name: 'Dia Rao', email: 'dia.designer@pixelcraft.test', password: 'Designer@2026' },
+  },
+  dormantlabs: {
+    role: { name: 'Archivist', description: 'Read-only access to archived projects.', permissions: ['projects:view'] },
+    member: { name: 'Arun Pillai', email: 'arun.archive@dormantlabs.test', password: 'Archive@2026' },
+  },
+};
+
+/** Idempotent: safe to run on tenants that already exist from Week 1 / Week 2. */
+async function seedWeek3Extras(slug) {
+  const plan = WEEK3[slug];
+  const connection = await getTenantConnection(`${config.mongo.tenantDbPrefix}${slug}`);
+  const { User, Role } = getTenantModels(connection);
+  await Role.init();
+
+  await Role.updateOne(
+    { nameKey: plan.role.name.toLowerCase() },
+    { $setOnInsert: { ...plan.role, nameKey: plan.role.name.toLowerCase(), createdByName: 'Seed' } },
+    { upsert: true }
+  );
+
+  if (!(await User.exists({ email: plan.member.email }))) {
+    await User.create({
+      name: plan.member.name,
+      email: plan.member.email,
+      role: plan.role.name,
+      status: 'active',
+      passwordHash: await hashPassword(plan.member.password),
+    });
+  }
+
+  if (plan.invite && !(await User.exists({ email: plan.invite.email }))) {
+    const { token, tokenHash, expiresAt } = createInviteToken();
+    await User.create({
+      name: plan.invite.name,
+      email: plan.invite.email,
+      role: plan.invite.role,
+      status: 'invited',
+      invitedByName: 'Seed',
+      passwordHash: await hashPassword(crypto.randomBytes(24).toString('hex')),
+      inviteTokenHash: tokenHash,
+      inviteExpiresAt: expiresAt,
+    });
+    logger.info(`Seed invitation for ${plan.invite.email}: /accept-invite?token=${token} (valid 7 days)`);
+  }
+
+  logger.info(`Week 3 extras ready for ${slug} (custom role "${plan.role.name}")`);
+}
+
 const PLATFORM_ADMIN = {
   name: 'TenantOS Super Admin',
   email: 'superadmin@tenantos.test',
@@ -203,6 +270,7 @@ async function main() {
 
   for (const demo of DEMO_TENANTS) await seedTenant(demo);
   for (const demo of DEMO_TENANTS) await seedWeek2Extras(demo.companySlug);
+  for (const demo of DEMO_TENANTS) await seedWeek3Extras(demo.companySlug);
   await seedPlatformAdmin();
 
   console.log('\n================ DEMO LOGINS (development only) ================');
