@@ -187,3 +187,63 @@ Admin login: admin@technova.test / TechNova@2026
 ## Test status
 - Unit tests: 121 passed
 - Integration tests and live audit: *(add your result here after running them)*
+  
+- # TenantOS: Multi-Tenant B2B SaaS Architecture
+
+TenantOS is a multi-tenant business-to-business SaaS platform. One React app and one Express API serve many customer organizations (tenants). Each tenant gets its own subdomain, its own MongoDB database, its own brand, its own roles and its own metered bill.
+
+Built as the internship project at Infotact Solutions (Web Development).
+
+## Features
+
+- **Tenant isolation:** the tenant is resolved from the hostname, and every tenant has a separate database (`tenant_<slug>`). Two isolation guards and a tenant id inside the JWT stop cross-tenant access.
+- **White-label theming:** colour, logo and tagline are stored per tenant and applied as CSS variables, so the same build looks different for each organization.
+- **RBAC:** 16 granular permissions, built-in Admin, Manager and Viewer roles, custom roles, invitations and per-tenant feature flags. Permissions are checked on the server on every request.
+- **Permission-aware UI:** the sidebar and routes show only what the signed-in user is allowed to open.
+- **Metered billing:** API usage is counted per tenant and hour, and a node-cron job reports it to Stripe Billing Meters. Four safeguards guard against double billing.
+- **Security:** bcrypt passwords, JWT with logout revocation, rate limiting, signed Stripe webhooks.
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Frontend | React, Vite, React Router, styled-components, Axios |
+| Backend | Node.js 20+, Express, Mongoose |
+| Database | MongoDB (master database plus one database per tenant) |
+| Auth | JWT, bcrypt |
+| Billing | Stripe, node-cron |
+| Tests | Jest and Supertest (server), Vitest and Testing Library (client) |
+
+## Project timeline
+
+| Week | Focus |
+| --- | --- |
+| 1 | Tenant resolution, master database, registration, login, base UI |
+| 2 | Connection pooling, data segregation, dynamic theming, security audit |
+| 3 | RBAC engine, role management UI, invitations, feature flags |
+| 4 | Stripe metered billing, usage sync cron job, finished dashboard, final review |
+
+## Quick start (Windows PowerShell)
+
+```powershell
+npm run install:all
+Copy-Item server\.env.example server\.env
+Copy-Item client\.env.example client\.env
+npm run seed
+npm run dev
+```
+
+Set `JWT_SECRET` (at least 32 characters) in `server\.env` first. Then open `http://technova.localhost:5173`.
+
+## Tests
+
+```powershell
+npm test              # server unit tests
+npm run test:client   # client tests
+```
+
+Database-backed integration tests need a running MongoDB and skip automatically without it.
+
+## Documentation
+
+See the `docs` folder: architecture, authentication, data segregation, database design, RBAC, theming, billing, security audit, testing and the final review.
