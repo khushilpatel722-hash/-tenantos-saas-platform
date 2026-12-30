@@ -188,62 +188,85 @@ Admin login: admin@technova.test / TechNova@2026
 - Unit tests: 121 passed
 - Integration tests and live audit: *(add your result here after running them)*
   
-- # TenantOS: Multi-Tenant B2B SaaS Architecture
+# Week 3: RBAC, Role Management and Feature Flags
 
-TenantOS is a multi-tenant business-to-business SaaS platform. One React app and one Express API serve many customer organizations (tenants). Each tenant gets its own subdomain, its own MongoDB database, its own brand, its own roles and its own metered bill.
+Week 3 adds access control to TenantOS. What each person in a tenant may see and do is decided by permissions, and the server checks them on every request.
 
-Built as the internship project at Infotact Solutions (Web Development).
+## Highlights
 
-## Features
+- 14 granular permissions, written as `resource:action`, in five groups
+- Three built-in roles: Admin, Manager and Viewer
+- Custom roles per tenant, created by tenant admins
+- Express middleware that guards every protected route
+- Invitations: an admin invites a person with a role, and the person sets a password from a link
+- Three per-tenant feature flags: `projects`, `customBranding`, `userInvitations`
+- Team and Roles pages, plus an interface that hides actions the user may not take
 
-- **Tenant isolation:** the tenant is resolved from the hostname, and every tenant has a separate database (`tenant_<slug>`). Two isolation guards and a tenant id inside the JWT stop cross-tenant access.
-- **White-label theming:** colour, logo and tagline are stored per tenant and applied as CSS variables, so the same build looks different for each organization.
-- **RBAC:** 16 granular permissions, built-in Admin, Manager and Viewer roles, custom roles, invitations and per-tenant feature flags. Permissions are checked on the server on every request.
-- **Permission-aware UI:** the sidebar and routes show only what the signed-in user is allowed to open.
-- **Metered billing:** API usage is counted per tenant and hour, and a node-cron job reports it to Stripe Billing Meters. Four safeguards guard against double billing.
-- **Security:** bcrypt passwords, JWT with logout revocation, rate limiting, signed Stripe webhooks.
+## Permissions
 
-## Tech stack
-
-| Layer | Technology |
+| Group | Permissions |
 | --- | --- |
-| Frontend | React, Vite, React Router, styled-components, Axios |
-| Backend | Node.js 20+, Express, Mongoose |
-| Database | MongoDB (master database plus one database per tenant) |
-| Auth | JWT, bcrypt |
-| Billing | Stripe, node-cron |
-| Tests | Jest and Supertest (server), Vitest and Testing Library (client) |
+| Dashboard | `dashboard:view` |
+| Projects | `projects:view`, `projects:create`, `projects:delete` |
+| Team members | `users:view`, `users:invite`, `users:update`, `users:remove` |
+| Roles | `roles:view`, `roles:manage` |
+| Organization settings | `settings:view`, `settings:update`, `branding:update`, `features:manage` |
 
-## Project timeline
+## Built-in roles
 
-| Week | Focus |
-| --- | --- |
-| 1 | Tenant resolution, master database, registration, login, base UI |
-| 2 | Connection pooling, data segregation, dynamic theming, security audit |
-| 3 | RBAC engine, role management UI, invitations, feature flags |
-| 4 | Stripe metered billing, usage sync cron job, finished dashboard, final review |
+| Role | Permissions | What it can do |
+| --- | --- | --- |
+| Admin | 14 of 14 | Everything in the organization |
+| Manager | 6 of 14 | View dashboard, projects, team, roles and settings, and create projects |
+| Viewer | 3 of 14 | Read the dashboard, projects and settings |
 
-## Quick start (Windows PowerShell)
+The three built-in roles cannot be edited or deleted, and their names are reserved.
+
+## How it works
+
+1. The request reaches the tenant's host and the tenant is resolved (Weeks 1 and 2).
+2. The token is verified and its tenant id must match the host.
+3. The user's role is loaded from the tenant's own database, so a role change applies at once.
+4. The route's required permission is checked. If it is missing, the API returns 403.
+5. A user can grant only the permissions they hold themselves, which prevents privilege escalation.
+
+## API added or changed
+
+| Route | Permission needed | Purpose |
+| --- | --- | --- |
+| `GET /api/roles` | `roles:view` (or invite and update permissions) | List roles |
+| `POST /api/roles`, `PUT /api/roles/:id`, `DELETE /api/roles/:id` | `roles:manage` | Manage custom roles |
+| `POST /api/users/invite` | `users:invite` and the `userInvitations` flag | Invite a member |
+| `PATCH /api/users/:id` | `users:update` | Change role or status |
+| `DELETE /api/users/:id` | `users:remove` | Remove a member |
+| `POST /api/auth/invite-info`, `POST /api/auth/accept-invite` | Public | Open an invitation and set a password |
+| `GET /api/features`, `PUT /api/features` | `features:manage` | Read and toggle feature flags |
+
+## Frontend
+
+- **Team page:** list members, invite, change a member's role or status, remove a member.
+- **Roles page:** create, edit and delete custom roles by ticking permissions from a grouped list.
+- **Accept invite page:** the invited person sets a password and joins.
+- Buttons and sections the user may not use are not shown.
+
+## Security notes
+
+- Permissions are never trusted from the client or stored in the token.
+- Role data lives inside each tenant's own database, so one organization never sees another's roles.
+- Built-in role names are reserved, and unknown permission names are rejected.
+
+## Testing
 
 ```powershell
-npm run install:all
-Copy-Item server\.env.example server\.env
-Copy-Item client\.env.example client\.env
-npm run seed
-npm run dev
+cd server
+npm test
 ```
 
-Set `JWT_SECRET` (at least 32 characters) in `server\.env` first. Then open `http://technova.localhost:5173`.
+At the end of Week 3, 164 server unit tests passed. 58 database-backed tests, including the RBAC integration tests, are written but skipped when no MongoDB is running. They need MongoDB at `mongodb://127.0.0.1:27017` and have not been run yet.
 
-## Tests
+## Known limitations
 
-```powershell
-npm test              # server unit tests
-npm run test:client   # client tests
-```
+- Invitations create a link, but no email is sent.
+- Feature flags apply to a whole organization, not to a single role or user.
 
-Database-backed integration tests need a running MongoDB and skip automatically without it.
-
-## Documentation
-
-See the `docs` folder: architecture, authentication, data segregation, database design, RBAC, theming, billing, security audit, testing and the final review.
+See `docs/rbac.md` for the full description.
