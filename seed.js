@@ -31,6 +31,8 @@ const { hashPassword } = require('../services/passwordService');
 const { validateBranding } = require('../validators/brandingValidators');
 const { createInviteToken } = require('../services/inviteService');
 const crypto = require('crypto');
+const UsageRecord = require('../models/UsageRecord');
+const { hourStart, HOUR_MS } = require('../utils/usage');
 
 const DEMO_TENANTS = [
   {
@@ -204,12 +206,46 @@ const PLATFORM_ADMIN = {
   password: 'SuperAdmin@2026',
 };
 
+/**
+ * Week 4: demo API usage for the last 14 days (hourly buckets, deterministic per tenant).
+ * Inserted only if missing ($setOnInsert), so re-running the seed never overwrites real usage.
+ * Seeded tenants have no Stripe subscription, so none of this is ever sent to Stripe.
+ */
+async function seedWeek4Usage(slug) {
+  const tenant = await Tenant.findOne({ slug });
+  if (!tenant) return;
+  const base = 8 + (crypto.createHash('sha1').update(slug).digest()[0] % 22); // 8..29 calls per busy hour
+  const end = hourStart(new Date());
+  const operations = [];
+  for (let h = 14 * 24; h >= 1; h -= 1) {
+    const bucket = new Date(end.getTime() - h * HOUR_MS);
+    const hour = bucket.getUTCHours();
+    const weekday = bucket.getUTCDay();
+    const working = hour >= 8 && hour <= 18 && weekday !== 0 && weekday !== 6;
+    const wave = 0.6 + 0.4 * Math.sin((hour / 24) * Math.PI * 2);
+    const count = Math.round((working ? base : base / 6) * wave + (bucket.getUTCDate() % 4));
+    if (count <= 0) continue;
+    operations.push({
+      updateOne: {
+        filter: { tenantId: tenant._id, metric: 'api_calls', bucket },
+        update: { $setOnInsert: { tenantSlug: slug, count, syncedCount: 0 } },
+        upsert: true,
+      },
+    });
+  }
+  if (operations.length) await UsageRecord.bulkWrite(operations, { ordered: false });
+  logger.info(`Seeded demo API usage for ${slug}`);
+}
+
 async function resetDemoData() {
   for (const demo of DEMO_TENANTS) {
     const tenant = await Tenant.findOne({ slug: demo.companySlug });
     const dbName = tenant ? tenant.databaseName : `${config.mongo.tenantDbPrefix}${demo.companySlug}`;
     await dropTenantDatabase(dbName);
-    if (tenant) await Tenant.deleteOne({ _id: tenant._id });
+    if (tenant) {
+      await UsageRecord.deleteMany({ tenantId: tenant._id });
+      await Tenant.deleteOne({ _id: tenant._id });
+    }
     logger.info(`Reset: removed ${demo.companySlug} (${dbName})`);
   }
   await PlatformAdmin.deleteOne({ email: PLATFORM_ADMIN.email });
@@ -271,6 +307,7 @@ async function main() {
   for (const demo of DEMO_TENANTS) await seedTenant(demo);
   for (const demo of DEMO_TENANTS) await seedWeek2Extras(demo.companySlug);
   for (const demo of DEMO_TENANTS) await seedWeek3Extras(demo.companySlug);
+  for (const demo of DEMO_TENANTS) await seedWeek4Usage(demo.companySlug);
   await seedPlatformAdmin();
 
   console.log('\n================ DEMO LOGINS (development only) ================');
